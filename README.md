@@ -9,7 +9,7 @@ The repository holds two independent CMake projects:
 
 | Directory | Contents |
 | --- | --- |
-| `TauTool/` | podio datamodel (`tautool.yaml`) defining `tautool::GenTauCandidate`, a generator-level tau with its decay topology, kinematics and relations to `edm4hep::MCParticle`. Builds `libTauTool` and its ROOT dictionary `TauToolDict`. |
+| `TauTool/` | podio datamodel (`tautool.yaml`) defining `tautool::GenTauCandidate` (generator-level tau with its decay topology, kinematics, provenance and relations to `edm4hep::MCParticle`) and `tautool::RecoTauCandidate` (reconstructed tau built from PFOs, with relations to `edm4hep::ReconstructedParticle`). Builds `libTauTool` and its ROOT dictionary `TauToolDict`. |
 | `k4TauAnalysis/` | Gaudi algorithms, created from `k4-project-template`. Consumes `TauTool` via `find_package`. |
 
 Inside `k4TauAnalysis/`:
@@ -17,21 +17,45 @@ Inside `k4TauAnalysis/`:
 - `TauClassification`: shared library without Gaudi dependencies, with the helpers used by the
   algorithms:
   - `GenTauUtils.h` (namespace `tautool::gen`): generator-level logic — `isFinalTau`,
-    `isNeutrino`, `getDecayProducts`, `visibleDecayMode` and the decay-mode codes in
-    `tautool::gen::decaymode`.
+    `isNeutrino`, `isExtraNeutral`, `getDecayProducts`, `visibleDecayMode`,
+    `canonicalDaughters` + `trueMode`, `photonOrigin` and `tauOrigin`, with the code tables in
+    `tautool::gen::decaymode`, `truemode` and `photonorigin`.
+  - `RecoTauUtils.h` (namespace `tautool::reco`): reconstruction-level logic — `selectSeeds`,
+    `buildTauFromPion` (cone around a leading pion, configured by `RecoTauCuts`),
+    `isDuplicate`, `photonDecayMode` and `toPi0DecayMode` (photon counting → gen pi0 encoding).
   - `KinematicUtils.h` (namespace `tautool::kin`): `deltaRThetaPhi`, the (theta, phi) distance
     used for cone sizes and matching.
-- `k4TauAnalysisPlugins`: Gaudi plugin with `GenTauClassifier`, a `k4FWCore::Transformer` that
-  turns `MCParticles` into a `GenTauCandidateCollection`.
-- `options/runGenTauClassifier.py`: steering file.
-- `test/`: unit tests for the helpers and an integration test running `GenTauClassifier` with `k4run`.
+  - `PdgCodes.h` (namespace `tautool::pdgid`): PDG codes used by the classification.
+- `k4TauAnalysisPlugins`: Gaudi plugin with two `k4FWCore::Transformer`s:
+  - `GenTauClassifier`: `MCParticles` → `GenTauCandidates`.
+  - `RecoTauBuilder`: `PandoraPFOs` → `RecoTauCandidates`.
+- `options/runGenTauClassifier.py`: steering file running both algorithms.
+- `test/`: unit tests for the helpers and an integration test running the steering file with `k4run`.
 
 ## Status
 
-`GenTauClassifier` fills, for every final generator-level tau: the tau itself, its charge, its
-visible constituents (pi0 kept unexpanded) and neutrinos, its full and visible kinematics
-(`genMomentum`, `genMass`, `visMomentum`, `visMass`, `maxConeAngle`) and its visible decay mode.
-Still to be ported: true decay mode, extra neutrals, photon origins and tau provenance.
+**Generator level** (`GenTauClassifier`), complete. For every final tau (status 2) it fills:
+the tau itself, its charge and helicity (if available in the input), its visible constituents
+(pi0 kept unexpanded) with the photon origin of each one, neutrinos, extra neutrals and FSR
+photons; full and visible kinematics (`genMomentum`, `genMass`, `visMomentum`, `visMass`,
+`maxConeAngle`); the visible decay mode and the true decay mode (from the direct daughters);
+and its provenance (`originPDG`, plus `motherTau` and `radiativePhoton` for secondary taus,
+tau → γ → ττ).
+
+**Reconstruction level** (`RecoTauBuilder`), first version. Seeds are the charged-pion PFOs
+(sorted by momentum); each one builds a candidate from the PFOs in a (theta, phi) cone
+(pions, photons and neutrons inside their momentum windows; electrons and muons ignored), and
+candidates closer than `DuplicateDR` to an accepted one are dropped. Each candidate stores its
+charge, visible momentum and mass, `maxConeAngle`, leading pion, constituents, the decay mode
+counting photons (`photonDecayMode`) and folded to the gen pi0 encoding (`decayMode`). All cuts
+are Gaudi properties (`DRMax`, `Min/Max{Any,Photon,Pion,Neutron}P`, `ChargeCondition`,
+`DuplicateDR`). Known differences with the Python version are documented in `RecoTauUtils.h`.
+
+Still to do:
+
+- Gen ↔ reco matching (port of `MatchRecoGenTau`).
+- Leptonic taus at reco level (only charged-pion seeds for now).
+- Validation of the outputs against the Python ntuples.
 
 ## Building and running
 
@@ -56,7 +80,7 @@ export TAU_INPUT=/path/to/events_edm4hep.root
 Inspect the output:
 
 ```bash
-podio-dump -e 0 -d gentaus.root
+podio-dump -e 0 -d genrecotaus.root
 ```
 
 ## Tests
@@ -65,8 +89,8 @@ podio-dump -e 0 -d gentaus.root
 ctest --test-dir k4TauAnalysis/build --output-on-failure
 ```
 
-`build.sh` already runs them. The `GenTauClassifier` integration test needs an accessible input
-file (see `TAU_INPUT` above).
+`build.sh` already runs them. The `GenTauClassifier` integration test runs the full steering file
+(both algorithms, 100 events) and needs an accessible input file (see `TAU_INPUT` above).
 
 ## Code style
 
