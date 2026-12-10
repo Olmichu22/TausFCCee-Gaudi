@@ -70,7 +70,7 @@ install(TARGETS PolAnalysis
 )
 
 # Sample-level executables of the polarisation analysis
-foreach(_app polTemplates polFit)
+foreach(_app polTemplates polFit polOptimize)
   add_executable(${_app} apps/${_app}.cpp)
   target_link_libraries(${_app} PRIVATE PolAnalysis ROOT::Imt)
   install(TARGETS ${_app} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

@@ -1,0 +1,52 @@
+# Optimisation problem of RhoAnalysis/scripts_bhabha_cutopt/cutopt.py (Bhabha WP of rho-e):
+# the 11 pair cuts of rho-e are free, with the same bounds; their initial values are X_LEGACY
+# and the loosened CutSet is X_BASIC. rho-mu stays at the basic selection (no free cut, so the
+# optimiser fills it once with the full samples, as cutopt.fixed_mu_full).
+# No candidate / event cuts (cutopt.EVT_OFF).
+#
+# cutopt name    -> parameter label
+#   lepP_min      rho_e/e/P:min                  lepP_max      rho_e/e/P:max
+#   rhoP_min      rho_e/rho/P:min                rhoP_max      rho_e/rho/P:max
+#   rhoM_min      rho_e/rho/vis_mass:min         rhoM_max      rho_e/rho/vis_mass:max
+#   dR_min        rho_e/pair/dR:min              Esum_max      rho_e/pair/e_sum_fraction:max
+#   cosRho_max    rho_e/rho/abs_cos_theta:max    cosLep_max    rho_e/e/abs_cos_theta:max
+#   cosRhoFwd_max rho_e/rho/signed_cos_theta:max
+# cutopt.is_feasible: P_min < P_max - 5 for both taus, M_min < M_max - 0.2 (optimize.gap).
+cutset:
+  name: rho_e_bhabha_opt
+  candidate: []
+  event: []
+  channels:
+    - name: rho_e
+      roles:
+        - name: rho
+          reco_id: 2
+          gen_id: 1
+          cuts:
+            - {var: P, min: 2.0, max: 45.57, optimize: {min: [0.0, 10.0], max: [25.0, 46.0], gap: 5.0}}
+            - {var: vis_mass, min: 0.0, max: 3.0, optimize: {min: [0.0, 0.70], max: [0.90, 3.0], gap: 0.2}}
+            - {var: abs_cos_theta, max: 0.95, optimize: {max: [0.60, 0.95]}}
+            - {var: signed_cos_theta, max: 0.95, optimize: {max: [0.50, 0.95]}}
+        - name: e
+          reco_id: -11
+          gen_id: -11
+          cuts:
+            - {var: P, min: 10.0, max: 41.16, optimize: {min: [10.0, 20.0], max: [25.0, 46.0], gap: 5.0}}
+            - {var: theta, gt: 0.3175604, lt: 2.8240322}
+            - {var: abs_cos_theta, max: 0.95, optimize: {max: [0.60, 0.95]}}
+      pair:
+        - {var: dR, min: 3.06, optimize: {min: [0.0, 3.10]}}
+        - {var: e_sum_fraction, max: 1.10, optimize: {max: [0.50, 1.10]}}
+    - name: rho_mu
+      roles:
+        - name: rho
+          reco_id: 2
+          gen_id: 1
+          cuts:
+            - {var: abs_cos_theta, max: 0.95}
+        - name: mu
+          reco_id: -13
+          gen_id: -13
+          cuts:
+            - {var: P, min: 10, max: 100}
+            - {var: theta, gt: 0.3175604, lt: 2.8240322}

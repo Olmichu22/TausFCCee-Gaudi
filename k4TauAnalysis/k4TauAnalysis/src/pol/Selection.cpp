@@ -1,5 +1,6 @@
 #include "k4TauAnalysis/pol/Selection.h"
 #include "k4TauAnalysis/pol/Physics.h"
+#include "k4TauAnalysis/pol/Templates.h"
 
 #include <yaml-cpp/yaml.h>
 
@@ -111,6 +112,8 @@ void registerBuiltinVariables() {
   // L4: pair
   registerVariable<PairCtx>("dR", [](const PairCtx& c) { return dRAngle(c.first.recoVis.p4(), c.second.recoVis.p4()); });
   registerVariable<PairCtx>("z_reco_mass", [](const PairCtx& c) { return c.ev.zRecoMass; });
+  // Signed cos(theta) of the template Y axis (cutopt cosRhoFwd_max cuts on it)
+  registerVariable<TauCtx>("signed_cos_theta", [](const TauCtx& c) { return signedCosTheta(c.tau); });
   registerVariable<PairCtx>("e_sum_fraction", [](const PairCtx& c) {
     return c.ev.beamE > 0 ? (c.first.recoVis.e + c.second.recoVis.e) / (2.0 * c.ev.beamE) : 0.0;
   });
@@ -179,6 +182,12 @@ template <class Ctx> RangeCut<Ctx> parseCut(const YAML::Node& n) {
     };
     edge("min", c.freeLo, c.lo);
     edge("max", c.freeHi, c.hi);
+    if (opt["gap"]) {
+      if (!c.freeLo || !c.freeHi) {
+        throw std::invalid_argument("optimize.gap of '" + c.var + "' needs both edges free");
+      }
+      c.freeGap = opt["gap"].as<double>();
+    }
   }
   return c;
 }
@@ -318,6 +327,71 @@ void CutSet::setParameters(const std::vector<double>& x) {
   if (k != x.size()) {
     throw std::invalid_argument("setParameters: too many values");
   }
+}
+
+std::vector<CutSet::Constraint> CutSet::constraints() const {
+  std::vector<Constraint> out;
+  std::size_t k = 0;
+  auto visit = [&](const auto& cuts) {
+    for (const auto& c : cuts) {
+      const std::size_t iLo = k;
+      k += (c.freeLo ? 1 : 0) + (c.freeHi ? 1 : 0);
+      if (c.freeLo && c.freeHi) {
+        out.push_back({iLo, iLo + 1, c.freeGap});
+      }
+    }
+  };
+  // same order as forEachFreeEdge
+  visit(m_candidate);
+  visit(m_event);
+  for (const auto& ch : m_channels) {
+    for (const auto& r : ch.roles) {
+      visit(r.cuts);
+    }
+    visit(ch.pairCuts);
+  }
+  return out;
+}
+
+namespace {
+template <class Ctx> void cutsToYaml(std::ostringstream& os, const std::vector<RangeCut<Ctx>>& cuts, const std::string& ind) {
+  for (const auto& c : cuts) {
+    os << ind << "- {var: " << c.var;
+    if (std::isfinite(c.lo) && c.lo == c.hi && !c.loStrict && !c.hiStrict) {
+      os << ", eq: " << c.lo;
+    } else {
+      if (std::isfinite(c.lo)) {
+        os << (c.loStrict ? ", gt: " : ", min: ") << c.lo;
+      }
+      if (std::isfinite(c.hi)) {
+        os << (c.hiStrict ? ", lt: " : ", max: ") << c.hi;
+      }
+    }
+    os << "}\n";
+  }
+}
+} // namespace
+
+std::string CutSet::toYaml() const {
+  std::ostringstream os;
+  os.precision(10);
+  os << "cutset:\n  name: " << m_name << "\n";
+  os << "  candidate:" << (m_candidate.empty() ? " []" : "") << "\n";
+  cutsToYaml(os, m_candidate, "    ");
+  os << "  event:" << (m_event.empty() ? " []" : "") << "\n";
+  cutsToYaml(os, m_event, "    ");
+  os << "  channels:\n";
+  for (const auto& ch : m_channels) {
+    os << "    - name: " << ch.name << "\n      roles:\n";
+    for (const auto& r : ch.roles) {
+      os << "        - name: " << r.name << "\n          reco_id: " << r.recoId << "\n          gen_id: " << r.genId
+         << "\n          cuts:" << (r.cuts.empty() ? " []" : "") << "\n";
+      cutsToYaml(os, r.cuts, "            ");
+    }
+    os << "      pair:" << (ch.pairCuts.empty() ? " []" : "") << "\n";
+    cutsToYaml(os, ch.pairCuts, "        ");
+  }
+  return os.str();
 }
 
 CutSet CutSet::loosened() const {

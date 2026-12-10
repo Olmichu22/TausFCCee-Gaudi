@@ -132,3 +132,6 @@ target_link_libraries(testPolFit PRIVATE PolAnalysis)
 add_test(NAME PolFit COMMAND testPolFit
          /nfs/cms/arqolmo/TausFCCee/Results/RhoAnalysis/ClosedWP_CLD/rho_lep/fit/BINED_MDecs_rho_lep_corr_rho_only.root)
 set_tests_properties(PolFit PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(testPolOptimize testPolOptimize.cpp)
+target_link_libraries(testPolOptimize PRIVATE PolAnalysis)
+add_test(NAME PolOptimize COMMAND testPolOptimize)

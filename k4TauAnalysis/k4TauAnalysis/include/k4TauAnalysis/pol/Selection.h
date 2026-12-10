@@ -78,6 +78,7 @@ template <class Ctx> struct RangeCut {
   bool hiStrict = false;  // v < hi instead of v <= hi
   std::optional<FreeEdge> freeLo;
   std::optional<FreeEdge> freeHi;
+  double freeGap = 0;  // both edges free: the optimiser keeps lo < hi - freeGap (optimize.gap)
 
   double value(const Ctx& c) const { return fn(c); }
   bool passValue(double v) const {
@@ -134,6 +135,16 @@ public:
   };
   std::vector<Parameter> parameters() const;
   void setParameters(const std::vector<double>& x);
+
+  /// x[iMin] < x[iMax] - gap, for every cut with both edges free (indices in parameters()).
+  struct Constraint {
+    std::size_t iMin, iMax;
+    double gap;
+  };
+  std::vector<Constraint> constraints() const;
+
+  /// YAML of the cuts at their current values (no optimize blocks): the frozen WP.
+  std::string toYaml() const;
 
   /// Copy with every free edge at its most open bound (design doc §1.3).
   CutSet loosened() const;

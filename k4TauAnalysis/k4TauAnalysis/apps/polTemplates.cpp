@@ -4,6 +4,7 @@
 //
 //   polTemplates --samples samples.yaml --cutset cutset.yaml -o BINED.root
 //                [--events events.root] [--threads N] [--max-entries N]
+#include "k4TauAnalysis/pol/Samples.h"
 #include "k4TauAnalysis/pol/Selection.h"
 #include "k4TauAnalysis/pol/Templates.h"
 #include "k4TauAnalysis/pol/TreeSource.h"
@@ -12,8 +13,6 @@
 #include "TFile.h"
 #include "TROOT.h"
 #include "TTree.h"
-
-#include <yaml-cpp/yaml.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -26,12 +25,6 @@
 using namespace tautool::pol;
 
 namespace {
-struct SampleCfg {
-  std::string name, path, tag;
-  double xsecPb = 0, nGen = 0;
-  bool isSignal = false;
-};
-
 struct EventRow {
   long entry;
   int channel;
@@ -169,26 +162,12 @@ int main(int argc, char** argv) {
   const CutSet cs = CutSet::fromYaml(cutsetPath);
   std::cout << cs.describe();
 
-  const YAML::Node sy = YAML::LoadFile(samplesPath);
+  const SamplesConfig scfg = SamplesConfig::fromYaml(samplesPath);
   TemplateConfig tc;
-  tc.sin2eff = sy["sin2eff"].as<double>(tc.sin2eff);
-  tc.bgDef = bgDefFromString(sy["bg_def"].as<std::string>("rho_only"));
-  const double lumi = sy["lumi_pb"].as<double>();
-  std::vector<SampleCfg> samples;
-  auto readSample = [](const YAML::Node& n, bool sig) {
-    SampleCfg s;
-    s.name = n["name"].as<std::string>();
-    s.tag = n["tag"].as<std::string>(s.name);
-    s.path = n["path"].as<std::string>();
-    s.xsecPb = n["xsec_pb"].as<double>();
-    s.nGen = n["ngen"].as<double>();
-    s.isSignal = sig;
-    return s;
-  };
-  samples.push_back(readSample(sy["signal"], true));
-  for (const auto& n : sy["external"]) {
-    samples.push_back(readSample(n, false));
-  }
+  tc.sin2eff = scfg.sin2eff;
+  tc.bgDef = scfg.bgDef;
+  const double lumi = scfg.lumiPb;
+  const std::vector<SampleCfg>& samples = scfg.samples;
 
   std::unique_ptr<TFile> evFile;
   if (!eventsPath.empty()) {

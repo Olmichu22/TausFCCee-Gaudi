@@ -272,3 +272,16 @@ se investiga.
 - `validation/reports/<fase>.md`: qué se comparó, con qué entrada, números, tolerancia y
   resultado. Cualquier discrepancia aceptada se justifica ahí.
 - Una línea por fase cerrada en la sección *Status* del `README.md`.
+
+## Estado
+
+| Fase | Estado | Informe |
+| --- | --- | --- |
+| F0 | hecha | |
+| F1 | superada | `validation/reports/F1_physics.md` |
+| F2 | pendiente (toca el datamodel de TauTool: se pregunta antes) | |
+| F3 + F4 | superadas (con `TreeSource`; el adaptador podio se valida en F2) | `validation/reports/F3_F4_selection_templates.md` |
+| F5 | superada (TMinuit en lugar de Minuit2, para igualdad bit a bit) | `validation/reports/F5_fit.md` |
+| F6 | superada (referencia de (c) recalculada sobre los dumps actuales) | `validation/reports/F6_optimization.md` |
+| F7 | superada | `validation/reports/F7_differentiable.md` |
+| F8 | bloqueada por la reco | |
