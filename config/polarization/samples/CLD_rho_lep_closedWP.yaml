@@ -1,0 +1,10 @@
+# Samples of the closed-WP rho-lep fit (TausFCCee config/pipeline/closed_wp/run_wp_rho_lep.sh):
+# MDecs trees of the original, weights L sigma / N_gen.
+lumi_pb: 10120.007043302769
+sin2eff: 0.2315
+bg_def: rho_only
+signal: {name: Ztt, path: /nfs/cms/arqolmo/TausFCCee/Results/RhoAnalysis/PolAnalysis_RECO_CLD_ztt15M_recoPair_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root, xsec_pb: 1476.58, ngen: 14943000}
+external:
+  - {name: Bhabha, path: /nfs/cms/arqolmo/TausFCCee/Results/RhoAnalysis/PolAnalysis_RECO_CLD_bhabhaFilt_recoPair_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root, xsec_pb: 24680.7, ngen: 2698267}
+  - {name: Zqq, path: /nfs/cms/arqolmo/TausFCCee/Results/RhoAnalysis/PolAnalysis_RECO_CLD_zqqFull_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root, xsec_pb: 30170, ngen: 4538000}
+  - {name: Zee, path: /nfs/cms/arqolmo/TausFCCee/Results/RhoAnalysis/PolAnalysis_RECO_CLD_zeeFull_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root, xsec_pb: 1476.58, ngen: 2000000}

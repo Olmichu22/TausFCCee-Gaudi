@@ -1,0 +1,55 @@
+# Provisional closed WP of the rho-lep channel (CLD), literal translation of
+# TausFCCee config/pipeline/closed_wp/CLD_rho_lep_WP.yaml (2026-11-26).
+#
+# Correspondence with the original options of RhoHistFromTree_MDecs_parallel:
+#   evt_P2>2.0 and evt_P3<=2.0  -> L0 pool (P > 2, |cos| < 0.95) + n_pool == 2
+#   evt_Pinv<=2.0               -> pool_all_valid == 1
+#   evt_Pe<=40.0                -> max_p_extra_electron <= 40
+#   meson_cut / lepton_cut      -> P of the rho / lepton role (inclusive)
+#   cos_acceptance              -> abs_cos_theta of the rho (inclusive)
+#   ang                         -> dR of the pair (inclusive)
+#   d1_recoVisTheta (strict)    -> theta of the lepton role (gt / lt)
+#   recoCharge*(recoVisTheta-1.570796)<=1.065436 -> charge_theta_offset of the rho
+cutset:
+  name: rho_lep_WP_v0
+  candidate:
+    - {var: P, gt: 2.0}
+    - {var: abs_cos_theta, lt: 0.95}
+  event:
+    - {var: n_pool, eq: 2}
+    - {var: pool_all_valid, eq: 1}
+    - {var: max_p_extra_electron, max: 40.0}
+    - {var: n_charged, max: 6}
+    - {var: n_photons, max: 10}
+  channels:
+    - name: rho_e
+      roles:
+        - name: rho
+          reco_id: 2
+          gen_id: 1
+          cuts:
+            - {var: P, min: 7, max: 46}
+            - {var: abs_cos_theta, max: 0.89}
+            - {var: vis_mass, min: 0.36, max: 1.22}
+            - {var: charge_theta_offset, max: 1.065436}
+        - name: e
+          reco_id: -11
+          gen_id: -11
+          cuts:
+            - {var: P, min: 10, max: 36}
+            - {var: theta, gt: 0.45103, lt: 2.69056}
+      pair:
+        - {var: dR, min: 3.06, max: 100}
+    - name: rho_mu
+      roles:
+        - name: rho
+          reco_id: 2
+          gen_id: 1
+          cuts:
+            - {var: abs_cos_theta, max: 0.95}
+        - name: mu
+          reco_id: -13
+          gen_id: -13
+          cuts:
+            - {var: P, min: 10, max: 100}
+            - {var: theta, gt: 0.3175604, lt: 2.8240322}
