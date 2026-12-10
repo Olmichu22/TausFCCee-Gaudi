@@ -127,3 +127,8 @@ add_executable(testPolPhysics testPolPhysics.cpp)
 target_link_libraries(testPolPhysics PRIVATE PolAnalysis)
 add_test(NAME PolPhysics COMMAND testPolPhysics ${POL_REFDATA}/physics_table.csv)
 set_tests_properties(PolPhysics PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(testPolFit testPolFit.cpp)
+target_link_libraries(testPolFit PRIVATE PolAnalysis)
+add_test(NAME PolFit COMMAND testPolFit
+         /nfs/cms/arqolmo/TausFCCee/Results/RhoAnalysis/ClosedWP_CLD/rho_lep/fit/BINED_MDecs_rho_lep_corr_rho_only.root)
+set_tests_properties(PolFit PROPERTIES SKIP_RETURN_CODE 77)
