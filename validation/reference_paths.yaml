@@ -1,0 +1,14 @@
+# Inputs and reference outputs of ../TausFCCee used to validate the port (read-only).
+original_repo: /nfs/cms/arqolmo/TausFCCee
+results: /nfs/cms/arqolmo/TausFCCee/Results/RhoAnalysis
+tree_name: outtree_original
+trees:
+  ztt: PolAnalysis_RECO_CLD_ztt15M_recoPair_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root
+  zqq: PolAnalysis_RECO_CLD_zqqFull_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root
+  bhabha: PolAnalysis_RECO_CLD_bhabhaFilt_recoPair_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root
+  zee: PolAnalysis_RECO_CLD_zeeFull_tau_trained0.4_tph0.35_tpi0_n3_g0.0/TTree_MDecs_0_1_2_10_-11_-13_tau_traineddecayAll_0.4_tph0.35_tpi0_n3_g0.0.root
+dumps: BhabhaCutOpt_CLD/dumps_recoPair
+wp_bined: ClosedWP_CLD/rho_lep/fit/BINED_MDecs_rho_lep_corr_rho_only.root
+wp_fit_total: ClosedWP_CLD/rho_lep/fit/fit_total
+wp_fit_split: ClosedWP_CLD/rho_lep/fit/fit_split
+sa_results: BhabhaCutOpt_CLD/sa

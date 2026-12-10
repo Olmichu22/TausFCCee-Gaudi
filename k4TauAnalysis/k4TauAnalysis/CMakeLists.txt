@@ -52,4 +52,21 @@ install(TARGETS TauClassification
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
+# Polarisation analysis (no Gaudi dependency): physics, selection, templates, fit, optimisation
+file(GLOB _pol_sources src/pol/*.cpp)
+add_library(PolAnalysis SHARED ${_pol_sources})
+find_package(ROOT REQUIRED COMPONENTS Physics MathCore Minuit2 Tree RIO Hist)
+find_package(yaml-cpp REQUIRED)
+find_package(Eigen3 REQUIRED)
+target_link_libraries(PolAnalysis PUBLIC ROOT::Physics ROOT::MathCore ROOT::Minuit2 ROOT::Tree ROOT::RIO ROOT::Hist
+                                         yaml-cpp::yaml-cpp Eigen3::Eigen)
+target_include_directories(PolAnalysis PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+install(TARGETS PolAnalysis
+  EXPORT ${CMAKE_PROJECT_NAME}Targets
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
