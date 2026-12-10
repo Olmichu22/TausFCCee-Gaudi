@@ -8,18 +8,24 @@ como referencia la cadena de `../TausFCCee`:
 | Variables por tau y por evento | `modules/optimalVariabRho.py` (`optimal_var`, `wVariab`), `modules/rhoTreeUtils.py` (`event_cut_vars`) |
 | WP ρ-lep (selección) | `config/pipeline/closed_wp/CLD_rho_lep_WP.yaml`, `docs/analysis_pipeline_logbook.md` (2026-11-26) |
 | Optimización (parallel tempering SA) | `RhoAnalysis/scripts_bhabha_cutopt/cutopt.py`, `cutopt_zqq.py` |
-| Fit rápido (réplica numpy) | `RhoAnalysis/scripts_bhabha_cutopt/fastfit.py` |
+| Fit rápido (réplica numpy de `fitPolAssym`) | `RhoAnalysis/scripts_bhabha_cutopt/fastfit.py` |
 | Pesos y templates | `modules/weightsPol.py` (`newAtauJoint`), `RhoAnalysis/RhoHistFromTree_MDecs_parallel.py`, `RhoAnalysis/makeCosBins_MDecs.py` |
 | Fit | `RhoAnalysis/fitPolAssym.py` |
 
 ## 0. Visión global
 
-Los módulos tienen dos naturalezas distintas, y eso decide dónde vive cada uno:
+Los módulos tienen dos naturalezas distintas:
 
 - **Por evento** (variables y selección): encajan en el bucle de eventos de Gaudi.
 - **Por muestra** (optimización y fit): trabajan con histogramas de muestras completas (señal +
   fondos, normalizadas a luminosidad). No son algoritmos de Gaudi; leen la salida del paso por
-  evento.
+  evento (la colección `PolEvent`, §4).
+
+Todo está en C++. La lógica vive en una librería sin dependencias de Gaudi, `PolAnalysis`
+(como `TauClassification`). Contiene el registro de variables, el CutSet, los templates, el fit y
+las interfaces de optimización. Gaudi la usa para seleccionar (algoritmo `PolSelection`) y unos
+ejecutables propios la usan para optimizar y ajustar (`polOptimize`, `polFit`). Así hay **un solo
+evaluador del CutSet**, el mismo en producción y en la optimización.
 
 El elemento que conecta los tres es el **CutSet**: una descripción declarativa (YAML) de la
 selección. La selección lo *aplica*, la optimización lo *modifica* (sus cortes libres son el
@@ -33,13 +39,13 @@ flowchart LR
         V["0. Variables<br/>por tau, por par, por evento<br/>+ verdad gen"]
         S["1. Selección<br/>CutSet → N taus/evento<br/>+ cutflow"]
     end
-    subgraph SMP["Por muestra (Python / numpy)"]
+    subgraph SMP["Por muestra (ejecutables C++ sobre PolEvent)"]
         O["2. Optimización<br/>de los cortes libres del CutSet"]
         F["3. Fit<br/>templates → P(cosθ) → A_τ, A_e"]
     end
     CL[("CutSet loose<br/>(preselección)")]
     WP[("CutSet WP<br/>(YAML)")]
-    NT[("Ntuple por evento<br/>señal + fondos<br/>+ metadatos σ, N_gen")]
+    NT[("PolEvent (podio) por muestra<br/>señal + fondos<br/>+ metadatos σ, N_gen")]
 
     V --> S
     CL --> S
@@ -79,15 +85,11 @@ flowchart LR
 
 Consecuencias para el diseño:
 
-- La optimización puede ser lenta y poco pulida (scripts en Python sobre ntuples). No necesita
-  integrarse en Gaudi ni en el flujo de producción.
-- La preselección loose y la ntuple que la acompaña solo hacen falta para optimizar, no en
-  producción.
-- La duplicación C++/numpy del evaluador del CutSet (§1.3) pesa menos. El evaluador numpy solo
-  lo usa el optimizador, y basta con comprobar una vez que el WP elegido da el mismo resultado
-  en los dos.
-- El fit rápido compartido (F6+F7 en numpy) sigue siendo necesario mientras se optimiza. Después
-  solo se usa el de producción.
+- La optimización no forma parte del flujo de producción. Es un ejecutable aparte (`polOptimize`)
+  que se corre cuando hace falta un WP nuevo.
+- La preselección loose solo hace falta para optimizar. Se deriva sola del CutSet (§1.3).
+- El fit rápido (F6+F7, Newton + Hessiano analítico) se usa mientras se optimiza. En producción
+  se usa el de Minuit2. Los dos comparten interfaz y un test de regresión los compara.
 
 ---
 
@@ -203,20 +205,74 @@ queda `P_extra_e ≤ 46`. Así la selección loose contiene por construcción to
 optimizador puede elegir. Un test puede comprobarlo: el WP final aplicado sobre la muestra
 completa debe dar lo mismo que aplicado sobre la muestra loose.
 
+En el código es `CutSet::loosened()`, que devuelve una copia del mismo CutSet con los cortes
+libres llevados a su extremo abierto. No hay fichero de selección loose: si cambia un bound, la
+loose cambia con él.
+
 Puntos de diseño:
 
 - **N taus**: lo fija L1 (`n_pool`), no la elección de pares. Si algún día N ≠ 2, cambia el corte
   y la regla de elección, no el resto.
 - **Cutflow**: cada nivel (y cada corte, si se quiere) cuenta eventos ponderados por muestra y
   canal; es lo primero que se compara con el original.
-- **Dos evaluadores, una definición**: en Gaudi el CutSet se evalúa evento a evento (C++); el
-  optimizador necesita evaluarlo vectorizado sobre millones de eventos (numpy). La recomendación
-  es que ambos lean el mismo YAML y que un test compruebe que dan la misma máscara sobre una
-  ntuple de referencia. Alternativa: que Gaudi solo aplique la preselección loose y escriba las
-  variables, y que el WP se aplique siempre en Python (un único evaluador, pero la selección
-  final deja de vivir en Gaudi).
+- **Un solo evaluador**: el CutSet se evalúa con el mismo código C++ (`PolAnalysis`) en el
+  algoritmo de Gaudi y en el optimizador. Para optimizar no hace falta vectorizar: el optimizador
+  precalcula las variables de cada evento una vez (O1) y luego solo compara números.
 - **Verdad separada de selección**: la categoría SIGNAL/MIG se calcula aparte y nunca entra en
   un corte; en datos no existe.
+
+### 1.4 Añadir un corte: plantilla genérica
+
+El requisito es que añadir un corte nuevo a cualquier nivel sea trivial. Por eso hay **una sola
+plantilla de filtro**; lo único que cambia entre niveles es el *contexto* que recibe:
+
+| Nivel | Contexto | Qué ve |
+| --- | --- | --- |
+| L0 | `Candidate` | un `RecoTauCandidate` |
+| L1 | `Event` | el `PolEvent` (pool, cantidades de evento) |
+| L3 | `TauInRole` | un candidato y su rol en el canal |
+| L4 | `Pair` | los N taus seleccionados |
+
+```cpp
+template <class Ctx, class T = double> using VarFn = std::function<T(const Ctx&)>;
+
+template <class Ctx>
+struct RangeCut {
+  std::string name;                 // nombre de la variable en el registro
+  VarFn<Ctx>  var;
+  double lo = -inf, hi = +inf;      // eq: lo = hi
+  std::optional<Bounds> optimize;   // parámetros libres (uno por extremo libre)
+
+  bool pass(const Ctx& c) const { double v = var(c); return v >= lo && v <= hi; }
+
+  // Versión suave para el gradiente: σ((v−lo)/τ)·σ((hi−v)/τ); tiende a pass() cuando τ → 0
+  template <class S> S soft(const Ctx& c, const S& lo, const S& hi, double tau) const;
+};
+```
+
+Las variables se registran por nombre en un registro por contexto:
+
+```cpp
+registerVar<Pair>("z_reco_mass",
+    [](const Pair& p) { return (p.tau(0).p4() + p.tau(1).p4()).M(); });
+```
+
+Coste de añadir un corte:
+
+- **Si la variable ya existe**: una línea en el YAML.
+- **Si es nueva**: una función y una línea de registro, y después la línea en el YAML.
+- **Si además se quiere optimizar**: añadirle `optimize: {bounds}`. El optimizador y
+  `loosened()` lo recogen sin tocar más código.
+
+Ejemplo: corte en la masa reconstruida del Z para el canal π (el `--zmass-cut` del original, que
+mata migraciones). En ρ-e simplemente no se pone, y no hay código específico de ningún canal:
+
+```yaml
+    pi_lep:
+      modes: [pi, lep]
+      pair:
+        - {var: z_reco_mass, min: 15.28, max: 86.86, optimize: {bounds: [[0, 40], [70, 100]]}}
+```
 
 ---
 
@@ -273,17 +329,55 @@ flowchart TD
 
 Interfaces que hacen el módulo flexible:
 
-- **Objetivo**: `f(sample: SelectedSample, x) -> float`, donde `SelectedSample` lleva los
-  templates (SM, P1, M1, MIG, EXT_k), los conteos crudos y los pesos por muestra. Cualquier
-  función de la muestra y de los cortes encaja ahí; el optimizador no sabe nada de física.
-- **Optimizador**: `minimize(f, bounds, init_x, is_feasible, config) -> (best_x, history)`. SA
-  es el de serie; PSO (`modules/optimize_pso` en el original) u otro cabe detrás de la misma
-  firma.
+```cpp
+struct IObjective {
+  virtual ~IObjective() = default;
+  virtual double value(const Params& x) = 0;                  // siempre
+  virtual bool   hasGradient() const { return false; }
+  virtual double valueAndGradient(const Params& x, Params& grad);  // solo si hasGradient()
+};
+
+struct IOptimizer {
+  virtual ~IOptimizer() = default;
+  virtual bool   needsGradient() const = 0;
+  virtual Result minimize(IObjective& f, const ParamSpace& space, const Seeds& seeds) = 0;
+};
+```
+
+- **Objetivo**: es una función de la muestra seleccionada (templates SM, P1, M1, MIG, EXT_k,
+  conteos crudos y pesos) y de los cortes `x`. El optimizador no sabe nada de física.
+- **Optimizador**: SA con parallel tempering es el de serie (sin gradiente). PSO u otro cabe
+  detrás de la misma interfaz. Se elige por configuración; si pide gradiente y el objetivo no lo
+  da, se rechaza al arrancar.
+- **`ParamSpace`**: se construye leyendo los `optimize: {bounds}` del CutSet. Incluye las
+  restricciones (`min < max − δ`) y marca qué parámetros son enteros (N_ch, N_γ).
 - **Niveles**: una lista de etapas `(objetivo, config del optimizador, semillas)`; dos etapas
   reproducen `cutopt.py`, una sola es un caso particular.
 - **Robustez** (ya aprendida en el logbook): train/test con los fondos de poca estadística,
   límite superior de Poisson cuando quedan 0 eventos crudos, y varias semillas, porque la
   dispersión entre semillas puede ser del orden de la ganancia.
+
+### 2.1 Variante derivable (descenso del gradiente)
+
+Es la idea de neos/INFERNO: hacer derivable toda la cadena de los cortes al objetivo.
+
+1. **Cortes suaves.** Cada evento lleva un peso `w_i(x) = w_i · Π σ((v − lo)/τ) · σ((hi − v)/τ)`
+   en lugar de una máscara 0/1 (`RangeCut::soft`). τ se reduce durante la optimización y en el
+   límite τ → 0 se recupera el corte duro.
+2. **Templates.** Los bins de X y cos θ no son parámetros, así que se llenan con bins normales:
+   cada template es una suma de `w_i(x)` y es derivable en `x`.
+3. **Objetivo sin minimizar.** Con pseudo-datos Asimov, el mínimo del fit por bin está en el
+   punto nominal y no hace falta buscarlo. El error de P en cada bin sale de la información de
+   Fisher, `I = Σ_k (∂μ_k/∂θ)(∂μ_k/∂θ)ᵀ / μ_k`, analítica en los templates. σ(A_τ) sale de
+   `[JᵀWJ]⁻¹` como en F7. Todo es álgebra cerrada.
+4. **Derivadas.** Diferenciación automática en modo forward con `Eigen::AutoDiffScalar` (está en
+   el stack de key4hep; Clad no se distribuye como librería). El objetivo se escribe una vez,
+   con plantilla sobre el tipo escalar: con `double` da el valor y con `AutoDiffScalar` el
+   gradiente. Con ~10–30 parámetros el modo forward es suficiente.
+5. **Límites.** Los cortes enteros (N_ch, N_γ) no tienen gradiente útil. Se dejan fijos o se
+   combinan las dos cosas: SA para los enteros y gradiente para los continuos.
+6. **Validación.** El gradiente se compara con diferencias finitas, y el objetivo suave con τ
+   pequeño se compara con el duro (fit rápido) en el mismo `x`.
 
 ---
 
@@ -330,8 +424,8 @@ Notas para la implementación:
   rebin 2, cos θ en 20 bins.
 - **F6**: las escalas de señal y de cada componente de fondo son libres en cada bin de cos θ; lo
   que fija `bg_mode` es cuántas componentes de fondo tienen escala propia.
-- **F6 + F7** tienen dos implementaciones con la misma interfaz: la de producción (MINUIT, con
-  plots) y la rápida (Newton + Hessiano analítico, numpy) que usa el optimizador. Un test de
+- **F6 + F7** tienen dos implementaciones con la misma interfaz: la de producción (Minuit2, con
+  plots) y la rápida (Newton + Hessiano analítico) que usa el optimizador. Un test de
   regresión debe compararlas, como se validó `fastfit.py` contra `fitPolAssym.py` (< 0.1 %).
 
 ---
@@ -347,22 +441,71 @@ flowchart LR
     PF[/"PFOs del evento"/] --> EV["Por evento<br/>N_ch, N_γ, pool, P_e extra,<br/>validez de ids"]
     GT[/"GenTauCandidates<br/>+ matching"/] --> TR["Verdad<br/>modo gen, helicidad,<br/>categoría"]
     TV --> PV["Por par<br/>ΔR, E_sum, carga·cos θ"]
-    TV & EV & PV & TR --> OUTV[("Registro de variables por nombre<br/>→ ntuple / colección podio")]
+    TV & EV & PV & TR --> OUTV[("Registro de variables por nombre<br/>+ colección PolEvent / PolTau")]
 ```
 
 El registro de variables por nombre es lo que permite que el CutSet, el objetivo y el fit hablen
 de `dR` o `vis_mass` sin saber cómo se calculan.
 
+### 4.1 Colección podio: `PolEvent` y `PolTau`
+
+Criterio: se guarda solo lo que **no se puede derivar** de `RecoTauCandidate`. Lo derivable
+(P, θ, m_vis, ΔR, masa del par…) lo calcula el registro de variables al vuelo, así que un corte
+nuevo sobre esas variables no cambia el esquema. Se añade a `TauTool/tautool.yaml`:
+
+```yaml
+  tautool::PolTau:
+    Description: "Tau entering the polarisation analysis: role, observable and spin analyser."
+    Author: "Olmo Arquero"
+    Members:
+      - int32_t role{-1}                 // Role in the channel (rho, e, mu, pi, a1)
+      - float observable{-999}           // F1: omega (rho) or x = E_vis / E_beam (pi, a1, e, mu)
+      - float spinAnalyser{-999}         // H entering the weights (omega, alpha_V z_R, H_lep)
+    OneToOneRelations:
+      - tautool::RecoTauCandidate reco
+      - tautool::GenTauCandidate gen     // Matched gen tau (MC only)
+
+  tautool::PolEvent:
+    Description: "Per-event summary of the polarisation selection."
+    Author: "Olmo Arquero"
+    Members:
+      - int32_t channel{-1}              // rho_e, rho_mu, ... (-1: not selected)
+      - uint32_t cutflow{0}              // Bit per level L0..L4 passed
+      - int32_t truthCategory{-1}        // SIGNAL / MIG (MC only)
+      - float zTauMinus{-999}            // F2: cos(theta) of the tau-, sign convention
+      - float weightPtauP1{1}            // F3: reweighting to the P_tau = +1 template
+      - float weightPtauM1{1}            // F3: reweighting to the P_tau = -1 template
+      - float beamEnergy [GeV]
+      - int32_t nCharged                 // Event quantities that need the PFOs
+      - int32_t nPhotons
+      - float maxPExtraElectron{-1} [GeV]
+    OneToManyRelations:
+      - tautool::RecoTauCandidate pool   // Candidates passing L0
+      - tautool::PolTau selected         // The N selected taus, ordered by role
+```
+
+- Los pesos se nombran por el template que llenan (`PtauP1` = template P_τ = +1, que corresponde
+  a A_τ = −1). Así desaparece el intercambio `P1 ← corr_M1` del original.
+- **Metadatos de la muestra** (σ, N_gen, L, nombre): parámetros del Frame de metadatos de podio
+  (MetadataSvc de k4FWCore). El peso L·σ/N viaja con el fichero.
+- **Cutflow total**: metadato escrito en `finalize`.
+- **Coste aceptado**: una variable de evento nueva que necesite los PFOs (como N_ch) sí obliga a
+  cambiar el esquema. Si pasa a menudo se puede añadir un `VectorMember float extraVars` con los
+  nombres en los metadatos; de momento no.
+- Los ejecutables de muestra (`polOptimize`, `polFit`) leen la colección una vez y la vuelcan a
+  memoria (O1), así que el formato podio no frena la optimización.
+
 ---
 
-## 5. Decisiones abiertas
+## 5. Decisiones
 
-1. **Dónde vive el WP**: CutSet evaluado en Gaudi (C++) y en numpy con un test de consistencia,
-   o Gaudi solo hasta la preselección loose y WP siempre en Python. Como la optimización se hace
-   una sola vez, la primera opción es la natural: el WP se aplica en Gaudi en producción y el
-   evaluador numpy queda como herramienta del optimizador.
-2. **Formato intermedio**: ntuple plana (ROOT/uproot, lo más cómodo para numpy) o colección podio
-   propia (`PolEvent`), más coherente con el resto del port.
-3. **Optimización conjunta**: el WP actual combina cortes optimizados por separado contra Bhabha
-   y contra Zqq. El diseño permite la conjunta (todos los fondos en un solo objetivo), que es el
-   TODO del logbook, cuando existan las muestras de Zμμ.
+1. **Dónde vive el WP** — *decidido*: todo en C++. Un único evaluador del CutSet en
+   `PolAnalysis`, que usan el algoritmo de Gaudi y el optimizador.
+2. **Formato intermedio** — *decidido*: colección podio propia `PolEvent` / `PolTau` (§4.1).
+3. **Optimización conjunta** — *aceptada, para más adelante*: el WP actual combina cortes
+   optimizados por separado contra Bhabha y contra Zqq. El diseño ya permite la conjunta (todos
+   los fondos en un solo objetivo), que es el TODO del logbook, cuando existan las muestras de
+   Zμμ.
+
+El plan de implementación y de validación contra el original está en
+[`polarization_implementation_plan.md`](polarization_implementation_plan.md).
