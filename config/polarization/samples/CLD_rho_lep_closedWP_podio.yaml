@@ -1,0 +1,10 @@
+# Same samples as CLD_rho_lep_closedWP.yaml, read from the PolSelection output (k4run) of the
+# imported MDecs trees (validation F2: validation/compare/run_f2.sh). Use with polTemplates --podio.
+lumi_pb: 10120.007043302769
+sin2eff: 0.2315
+bg_def: rho_only
+signal: {name: Ztt, path: /nfs/cms/arqolmo/TausFCCee-Gaudi/validation/refdata/F2/Ztt_polsel.root, xsec_pb: 1476.58, ngen: 14943000}
+external:
+  - {name: Bhabha, path: /nfs/cms/arqolmo/TausFCCee-Gaudi/validation/refdata/F2/Bhabha_polsel.root, xsec_pb: 24680.7, ngen: 2698267}
+  - {name: Zqq, path: /nfs/cms/arqolmo/TausFCCee-Gaudi/validation/refdata/F2/Zqq_polsel.root, xsec_pb: 30170, ngen: 4538000}
+  - {name: Zee, path: /nfs/cms/arqolmo/TausFCCee-Gaudi/validation/refdata/F2/Zee_polsel.root, xsec_pb: 1476.58, ngen: 2000000}

@@ -279,7 +279,7 @@ se investiga.
 | --- | --- | --- |
 | F0 | hecha | |
 | F1 | superada | `validation/reports/F1_physics.md` |
-| F2 | pendiente (toca el datamodel de TauTool: se pregunta antes) | |
+| F2 | superada (PolTau/PolEvent con campos de verdad extra; pion líder en float) | `validation/reports/F2_datamodel_podio.md` |
 | F3 + F4 | superadas (con `TreeSource`; el adaptador podio se valida en F2) | `validation/reports/F3_F4_selection_templates.md` |
 | F5 | superada (TMinuit en lugar de Minuit2, para igualdad bit a bit) | `validation/reports/F5_fit.md` |
 | F6 | superada (referencia de (c) recalculada sobre los dumps actuales) | `validation/reports/F6_optimization.md` |

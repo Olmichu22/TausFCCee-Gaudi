@@ -3,7 +3,11 @@
 // event of the channels for event-by-event validation.
 //
 //   polTemplates --samples samples.yaml --cutset cutset.yaml -o BINED.root
-//                [--events events.root] [--threads N] [--max-entries N]
+//                [--events events.root] [--threads N] [--max-entries N] [--podio]
+//
+// With --podio the sample paths are PolSelection outputs (PolEvents): the selection and the
+// template quantities are read from them instead of being computed from the trees.
+#include "k4TauAnalysis/pol/PodioSource.h"
 #include "k4TauAnalysis/pol/Samples.h"
 #include "k4TauAnalysis/pol/Selection.h"
 #include "k4TauAnalysis/pol/Templates.h"
@@ -40,8 +44,8 @@ struct SampleResult {
 };
 
 SampleResult runSample(const SampleCfg& s, const CutSet& cs, const TemplateConfig& tc, int nThreads, long maxEntries,
-                       bool keepRows) {
-  long n = TreeSource(s.path).entries();
+                       bool keepRows, bool podio) {
+  long n = podio ? PodioSource(s.path).entries() : TreeSource(s.path).entries();
   if (maxEntries > 0) {
     n = std::min(n, maxEntries);
   }
@@ -55,9 +59,25 @@ SampleResult runSample(const SampleCfg& s, const CutSet& cs, const TemplateConfi
   auto work = [&](int k) {
     SampleResult& out = parts[k];
     out.hists = std::make_unique<SampleHistograms>(s.name + "_" + std::to_string(k), tc);
+    const long lo = n * k / nChunks, hi = n * (k + 1) / nChunks;
+    if (podio) {
+      PodioSource src(s.path);
+      for (long i = lo; i < hi; ++i) {
+        SelectionResult sel;
+        const EventRecord rec = src.readRecord(i, &sel.levels, &sel.pass);
+        sel.channel = rec.channel;
+        out.cutflow.fill(sel);
+        if (sel.pass) {
+          out.hists->fill(rec);
+        }
+        if (keepRows) {
+          out.rows.push_back({rec.entry, sel.channel, sel.levels, sel.pass ? 1 : 0, rec});
+        }
+      }
+      return;
+    }
     TreeSource src(s.path);
     EventData ev;
-    const long lo = n * k / nChunks, hi = n * (k + 1) / nChunks;
     for (long i = lo; i < hi; ++i) {
       const auto pid = src.pairRecoIds(i);
       const bool inChannel = std::any_of(ids.begin(), ids.end(), [&](const auto& c) {
@@ -133,6 +153,7 @@ int main(int argc, char** argv) {
   std::string samplesPath, cutsetPath, outPath, eventsPath;
   int nThreads = std::max(1U, std::thread::hardware_concurrency() / 2);
   long maxEntries = -1;
+  bool podio = false;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     auto next = [&]() { return std::string(argv[++i]); };
@@ -148,6 +169,8 @@ int main(int argc, char** argv) {
       nThreads = std::stoi(next());
     } else if (a == "--max-entries") {
       maxEntries = std::stol(next());
+    } else if (a == "--podio") {
+      podio = true;
     } else {
       std::cerr << "unknown option " << a << "\n";
       return 2;
@@ -177,7 +200,7 @@ int main(int argc, char** argv) {
   std::vector<ExternalBackground> external;
   for (const auto& s : samples) {
     std::cout << "== sample " << s.name << " (" << s.path << ")\n";
-    results.push_back(runSample(s, cs, tc, nThreads, maxEntries, evFile != nullptr));
+    results.push_back(runSample(s, cs, tc, nThreads, maxEntries, evFile != nullptr, podio));
     const SampleResult& r = results.back();
     std::cout << r.cutflow.table(cs);
     std::printf("selected (all) %.1f, signal %.1f, weight L.sigma/N = %.10g\n", r.hists->all.GetSumOfWeights(),

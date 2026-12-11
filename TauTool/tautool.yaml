@@ -1,6 +1,7 @@
 options:
   exposePODMembers: False
   getSyntax: True
+  includeSubfolder: True
 schema_version: 1
 
 datatypes:
@@ -44,3 +45,34 @@ datatypes:
       - edm4hep::ReconstructedParticle leadingPion  // Seed charged pion of the candidate
     OneToManyRelations:
       - edm4hep::ReconstructedParticle constituents // Counted PFOs in the cone (pi+-, photons, neutrons), leading pion included
+  tautool::PolTau:
+    Description: "Tau of the reconstructed pair entering the polarisation analysis: role, observable and truth."
+    Author: "Olmo Arquero"
+    Members:
+      - int32_t role{-1}                       // Index of the role in the selected channel (-1 = not assigned)
+      - double observable{-999}                // F1 reco observable, omega (rho) or x = 2 E_vis / E_beam - 1
+      - double signedCosTheta{-999}            // F2 reco z of the tau-, cos(theta_vis) with the sign flipped for a tau+
+      - double spinAnalyser{-999}              // Gen spin analyser H entering the weights (omega for the rho; MC only)
+      - bool genMatched{false}                 // The gen tau of this hemisphere is matched to the reco candidate (MC only)
+      - double perTauWeightATauP1{1}           // Per-tau gen weight to A_tau = +1, fallback when the joint weight is not defined
+      - double perTauWeightATauM1{1}           // Per-tau gen weight to A_tau = -1, idem
+    OneToOneRelations:
+      - tautool::RecoTauCandidate reco         // Reconstructed candidate
+      - tautool::GenTauCandidate gen           // Gen tau of this hemisphere (MC only, unset if none)
+
+  tautool::PolEvent:
+    Description: "Per-event input counts and summary of the polarisation selection."
+    Author: "Olmo Arquero"
+    Members:
+      - int32_t channel{-1}                    // Index of the channel in the CutSet (-1 = none)
+      - uint32_t cutflow{0}                    // Bit per level L0..L4 passed
+      - bool passed{false}                     // Passed every level
+      - int32_t truthCategory{-1}              // Bit 0 = target tau correct, bit 1 = partner correct (MC only, -1 = data or not selected)
+      - double weightPtauP1{1}                 // F3 weight that fills the P_tau = +1 template (A_tau = -1)
+      - double weightPtauM1{1}                 // F3 weight that fills the P_tau = -1 template (A_tau = +1)
+      - double beamEnergy{0} [GeV]             // Beam energy
+      - int32_t nCharged{0}                    // Number of charged PFOs (PolEventCounter)
+      - int32_t nPhotons{0}                    // Number of photon PFOs (PolEventCounter)
+    OneToManyRelations:
+      - tautool::RecoTauCandidate pool         // Candidates passing L0
+      - tautool::PolTau selected               // The selected taus, ordered by role

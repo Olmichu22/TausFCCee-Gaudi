@@ -83,6 +83,9 @@ def main():
     ap.add_argument("--events", required=True)
     ap.add_argument("--bined", required=True)
     ap.add_argument("-o", "--output", required=True)
+    ap.add_argument("--x-abs-tol", type=float, default=None,
+                    help="compare X with this absolute tolerance instead of 1e-9 relative (F2: the "
+                         "leading pion is a float PFO in podio; X lives in [-1, 1])")
     args = ap.parse_args()
     lines = ["# F3/F4 · Números de la comparación", ""]
     ok_all = True
@@ -100,7 +103,12 @@ def main():
         key_d = d["entry"].astype(np.int64) * 100 + d["ch"].astype(np.int64)
         common, ip, idd = np.intersect1d(key_p, key_d, return_indices=True)
         unmatched = len(key_p) + len(key_d) - 2 * len(common)
-        dx = reldiff(e["X"][ip], d["X"][idd]).max(initial=0)
+        if args.x_abs_tol is None:
+            dx = reldiff(e["X"][ip], d["X"][idd]).max(initial=0)
+            x_ok = dx < 1e-9
+        else:
+            dx = np.abs(e["X"][ip] - d["X"][idd]).max(initial=0)
+            x_ok = dx < args.x_abs_tol
         dy = reldiff(e["Y"][ip], d["Y"][idd]).max(initial=0)
         dw1 = reldiff(e["w_aTauP1"][ip], d["w_corr_P1"][idd]).max(initial=0)
         dw2 = reldiff(e["w_aTauM1"][ip], d["w_corr_M1"][idd]).max(initial=0)
@@ -110,7 +118,7 @@ def main():
         ref = original_wp_mask(sub)
         mine = e["pass"][ip] == 1
         nmis = int((ref != mine).sum())
-        ok = unmatched == 0 and max(dx, dy, dw1, dw2) < 1e-9 and truth == 0 and nmis == 0
+        ok = unmatched == 0 and x_ok and max(dy, dw1, dw2) < 1e-9 and truth == 0 and nmis == 0
         ok_all &= ok
         lines.append(f"| {name} | {len(key_p)} / {len(key_d)} | {unmatched} | {dx:.1e} | {dy:.1e} | "
                      f"{dw1:.1e} | {dw2:.1e} | {truth} | {int(mine.sum())} / {int(ref.sum())} | {nmis} |")

@@ -30,28 +30,6 @@ target_include_directories(TauClassification PUBLIC
 )
 
 
-gaudi_add_module(k4TauAnalysisPlugins
-                 SOURCES ${_plugin_sources}
-                 LINK Gaudi::GaudiKernel
-                      k4FWCore::k4FWCore
-                      EDM4HEP::edm4hep
-                      TauTool::TauTool
-                      TauTool::TauToolDict
-                      TauClassification
-                      )
-
-install(TARGETS k4TauAnalysisPlugins
-  EXPORT ${CMAKE_PROJECT_NAME}Targets
-  RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT bin
-  LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT shlib
-  PUBLIC_HEADER DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/${CMAKE_PROJECT_NAME}"
-  COMPONENT dev)
-
-install(TARGETS TauClassification
-  EXPORT ${CMAKE_PROJECT_NAME}Targets
-  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
-
 # Polarisation analysis (no Gaudi dependency): physics, selection, templates, fit, optimisation
 file(GLOB _pol_sources src/pol/*.cpp)
 add_library(PolAnalysis SHARED ${_pol_sources})
@@ -70,10 +48,48 @@ install(TARGETS PolAnalysis
 )
 
 # Sample-level executables of the polarisation analysis
-foreach(_app polTemplates polFit polOptimize)
+foreach(_app polFit polOptimize)
   add_executable(${_app} apps/${_app}.cpp)
   target_link_libraries(${_app} PRIVATE PolAnalysis ROOT::Imt)
   install(TARGETS ${_app} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endforeach()
+
+
+# podio <-> EventData of the polarisation analysis (PolTau / PolEvent), no Gaudi dependency
+find_package(podio REQUIRED)
+add_library(PolPodio SHARED src/podio/PodioConvert.cpp src/podio/PodioSource.cpp)
+target_link_libraries(PolPodio PUBLIC PolAnalysis TauTool::TauTool TauTool::TauToolDict EDM4HEP::edm4hep podio::podioRootIO)
+install(TARGETS PolPodio
+  EXPORT ${CMAKE_PROJECT_NAME}Targets
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+foreach(_app polImportMDecsTree polCheckImport polTemplates)
+  add_executable(${_app} apps/${_app}.cpp)
+  target_link_libraries(${_app} PRIVATE PolPodio ROOT::Imt)
+  install(TARGETS ${_app} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endforeach()
+
+gaudi_add_module(k4TauAnalysisPlugins
+                 SOURCES ${_plugin_sources}
+                 LINK Gaudi::GaudiKernel
+                      k4FWCore::k4FWCore
+                      EDM4HEP::edm4hep
+                      TauTool::TauTool
+                      TauTool::TauToolDict
+                      TauClassification
+                      PolPodio
+                      )
+
+install(TARGETS k4TauAnalysisPlugins
+  EXPORT ${CMAKE_PROJECT_NAME}Targets
+  RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT bin
+  LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT shlib
+  PUBLIC_HEADER DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/${CMAKE_PROJECT_NAME}"
+  COMPONENT dev)
+
+install(TARGETS TauClassification
+  EXPORT ${CMAKE_PROJECT_NAME}Targets
+  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
 
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
