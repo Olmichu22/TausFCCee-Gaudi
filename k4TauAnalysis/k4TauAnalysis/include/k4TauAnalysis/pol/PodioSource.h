@@ -21,7 +21,9 @@ public:
   /// Input collections of entry i -> EventData.
   void read(long i, EventData& ev);
   /// PolEvents of entry i -> EventRecord; returns the cutflow bits and pass flag too.
-  EventRecord readRecord(long i, std::uint32_t* levels = nullptr, bool* pass = nullptr);
+  /// events: name of the PolEvent collection (one per systematic variation).
+  EventRecord readRecord(long i, std::uint32_t* levels = nullptr, bool* pass = nullptr,
+                         const std::string& events = "PolEvents");
 
   // Sample metadata written by the importer / PolSelection (empty or 0 when absent)
   std::string sampleName() const { return m_name; }

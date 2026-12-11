@@ -284,4 +284,5 @@ se investiga.
 | F5 | superada (TMinuit en lugar de Minuit2, para igualdad bit a bit) | `validation/reports/F5_fit.md` |
 | F6 | superada (referencia de (c) recalculada sobre los dumps actuales) | `validation/reports/F6_optimization.md` |
 | F7 | superada | `validation/reports/F7_differentiable.md` |
-| F8 | bloqueada por la reco | |
+| F8 | preparada: cadena `runPolFromReco.py` y contrato (`docs/polarization_reco_contract.md`); falta el constructor del par | |
+| SYS1 | superada (variaciones de la reco: energía y dirección de fotones, momento cargado) | `validation/reports/SYS1_reco_variations.md` |

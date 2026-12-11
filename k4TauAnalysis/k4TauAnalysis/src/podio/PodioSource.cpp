@@ -23,19 +23,20 @@ long PodioSource::entries() const { return static_cast<long>(m_reader->getEntrie
 void PodioSource::read(long i, EventData& ev) {
   namespace n = podioio::names;
   const podio::Frame f(m_reader->readEntry(podio::Category::Event, i));
-  podioio::fromPodio(&f.get<edm4hep::EventHeaderCollection>(n::kHeader),
-                     f.get<tautool::RecoTauCandidateCollection>(n::kCandidates),
-                     f.get<tautool::PolTauCollection>(n::kPairTaus), f.get<tautool::PolEventCollection>(n::kCounts), ev);
+  podioio::fromPodio(
+      &f.get<edm4hep::EventHeaderCollection>(n::kHeader), f.get<tautool::RecoTauCandidateCollection>(n::kCandidates),
+      f.get<tautool::PolTauCollection>(n::kPairTaus), f.get<tautool::PolEventCollection>(n::kCounts), ev);
 }
 
-EventRecord PodioSource::readRecord(long i, std::uint32_t* levels, bool* pass) {
+EventRecord PodioSource::readRecord(long i, std::uint32_t* levels, bool* pass, const std::string& events) {
   namespace n = podioio::names;
   const podio::Frame f(m_reader->readEntry(podio::Category::Event, i));
   const auto& hdr = f.get<edm4hep::EventHeaderCollection>(n::kHeader);
-  const auto& evs = f.get<tautool::PolEventCollection>(n::kEvents);
+  const auto& evs = f.get<tautool::PolEventCollection>(events);
   const long entry = hdr.empty() ? i : static_cast<long>(hdr[0].getEventNumber());
   if (evs.size() != 1) {
-    throw std::runtime_error("PolEvents: expected 1 element");
+    throw std::runtime_error(events + ": expected 1 element, got " + std::to_string(evs.size()) +
+                             " (is the collection in the file?)");
   }
   if (levels) {
     *levels = evs[0].getCutflow();

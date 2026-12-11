@@ -1,0 +1,21 @@
+# TEST ONLY: loose rho-pi channel for the plumbing test of runPolFromReco.py with the
+# PolPairPlaceholder (the hadronic reco has no leptons yet). Not an analysis working point.
+cutset:
+  name: test_rho_pi_plumbing
+  candidate:
+    - {var: P, gt: 2.0}
+  event:
+    - {var: n_pool, eq: 2}
+  channels:
+    - name: rho_pi
+      roles:
+        - name: rho
+          reco_id: 2
+          gen_id: 1
+          cuts:
+            - {var: abs_cos_theta, max: 0.95}
+        - name: pi
+          reco_id: 0
+          gen_id: 0
+          cuts:
+            - {var: abs_cos_theta, max: 0.95}

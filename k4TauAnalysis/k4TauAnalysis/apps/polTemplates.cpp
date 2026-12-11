@@ -3,10 +3,13 @@
 // event of the channels for event-by-event validation.
 //
 //   polTemplates --samples samples.yaml --cutset cutset.yaml -o BINED.root
-//                [--events events.root] [--threads N] [--max-entries N] [--podio]
+//                [--events events.root] [--threads N] [--max-entries N]
+//                [--podio | --podio-events PolEvents_<variation>]
 //
 // With --podio the sample paths are PolSelection outputs (PolEvents): the selection and the
 // template quantities are read from them instead of being computed from the trees.
+// --podio-events reads another PolEvent collection of the same files, e.g. the one of a
+// systematic variation written by runPolFromReco.py (every sample must have it).
 #include "k4TauAnalysis/pol/PodioSource.h"
 #include "k4TauAnalysis/pol/Samples.h"
 #include "k4TauAnalysis/pol/Selection.h"
@@ -44,7 +47,7 @@ struct SampleResult {
 };
 
 SampleResult runSample(const SampleCfg& s, const CutSet& cs, const TemplateConfig& tc, int nThreads, long maxEntries,
-                       bool keepRows, bool podio) {
+                       bool keepRows, bool podio, const std::string& eventsColl) {
   long n = podio ? PodioSource(s.path).entries() : TreeSource(s.path).entries();
   if (maxEntries > 0) {
     n = std::min(n, maxEntries);
@@ -64,7 +67,7 @@ SampleResult runSample(const SampleCfg& s, const CutSet& cs, const TemplateConfi
       PodioSource src(s.path);
       for (long i = lo; i < hi; ++i) {
         SelectionResult sel;
-        const EventRecord rec = src.readRecord(i, &sel.levels, &sel.pass);
+        const EventRecord rec = src.readRecord(i, &sel.levels, &sel.pass, eventsColl);
         sel.channel = rec.channel;
         out.cutflow.fill(sel);
         if (sel.pass) {
@@ -84,7 +87,7 @@ SampleResult runSample(const SampleCfg& s, const CutSet& cs, const TemplateConfi
         return (pid[0] == c[0] && pid[1] == c[1]) || (pid[0] == c[1] && pid[1] == c[0]);
       });
       if (!inChannel) {
-        continue;  // L2 fails: no need to read the event
+        continue; // L2 fails: no need to read the event
       }
       src.read(i, ev);
       const SelectionResult sel = cs.select(ev);
@@ -154,6 +157,7 @@ int main(int argc, char** argv) {
   int nThreads = std::max(1U, std::thread::hardware_concurrency() / 2);
   long maxEntries = -1;
   bool podio = false;
+  std::string eventsColl = "PolEvents";
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     auto next = [&]() { return std::string(argv[++i]); };
@@ -171,6 +175,9 @@ int main(int argc, char** argv) {
       maxEntries = std::stol(next());
     } else if (a == "--podio") {
       podio = true;
+    } else if (a == "--podio-events") {
+      podio = true;
+      eventsColl = next();
     } else {
       std::cerr << "unknown option " << a << "\n";
       return 2;
@@ -178,7 +185,7 @@ int main(int argc, char** argv) {
   }
   if (samplesPath.empty() || cutsetPath.empty() || outPath.empty()) {
     std::cerr << "usage: polTemplates --samples S.yaml --cutset C.yaml -o BINED.root [--events E.root] "
-                 "[--threads N] [--max-entries N]\n";
+                 "[--threads N] [--max-entries N] [--podio | --podio-events PolEvents_<variation>]\n";
     return 2;
   }
   ROOT::EnableThreadSafety();
@@ -200,7 +207,7 @@ int main(int argc, char** argv) {
   std::vector<ExternalBackground> external;
   for (const auto& s : samples) {
     std::cout << "== sample " << s.name << " (" << s.path << ")\n";
-    results.push_back(runSample(s, cs, tc, nThreads, maxEntries, evFile != nullptr, podio));
+    results.push_back(runSample(s, cs, tc, nThreads, maxEntries, evFile != nullptr, podio, eventsColl));
     const SampleResult& r = results.back();
     std::cout << r.cutflow.table(cs);
     std::printf("selected (all) %.1f, signal %.1f, weight L.sigma/N = %.10g\n", r.hists->all.GetSumOfWeights(),

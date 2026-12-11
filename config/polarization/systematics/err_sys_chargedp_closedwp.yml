@@ -1,0 +1,13 @@
+# Copied from TausFCCee/config/systematics/err_sys_chargedp_closedwp.yml (same format, read by options/polSystematics.py).
+# Charged-particle momentum scale for the closed rho-lep WP: |p| -> |p|(1 +- delta) for
+# every reco particle with charge != 0 (direction and mass kept; photons untouched).
+# Same procedure as the photon energy scale (err_sys_energy_15M.yml).
+#   analysisRHOTree_MDecs_parallel.py --photon-syst --sys-err config/systematics/err_sys_chargedp_closedwp.yml
+photon_config:
+  charged:
+    - {const: 0.0003}
+    - {const: 0.001}
+    - {const: 0.003}
+    - {const: 0.005}
+    - {const: 0.01}
+    - {const: 0.02}

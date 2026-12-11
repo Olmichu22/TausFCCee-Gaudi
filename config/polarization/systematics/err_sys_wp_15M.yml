@@ -1,0 +1,19 @@
+# Copied from TausFCCee/config/systematics/err_sys_wp_15M.yml (same format, read by options/polSystematics.py).
+# Photon systematics on the closed working point (recoPair 15M trees, 2026-11-26):
+# energy scale E -> E(1 +- delta) (same points as err_sys_energy_15M.yml) and direction
+# smearing (same points as err_sys_direction_15M.yml, 3 seeds), in one tree pass.
+#   analysisRHOTree_MDecs_parallel.py --photon-syst --sys-err config/systematics/err_sys_wp_15M.yml --sys-seed 1 2 3
+photon_config:
+  energy:
+    - {factor: 0., const: 0.001}
+    - {factor: 0., const: 0.003}
+    - {factor: 0., const: 0.005}
+    - {factor: 0., const: 0.01}
+    - {factor: 0., const: 0.02}
+    - {factor: 0., const: 0.03}
+  direction:
+    - {sigma_theta: 0.0005}
+    - {sigma_theta: 0.001}
+    - {sigma_theta: 0.002}
+    - {sigma_theta: 0.005}
+    - {sigma_theta: 0.01}

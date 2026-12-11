@@ -1,0 +1,9 @@
+# Small set of variations for the validation of PFOVariation (validation/compare/check_variations.py):
+# one point per kind, with a stochastic term so that both terms of sigma_E are exercised.
+photon_config:
+  energy:
+    - {factor: 0.1, const: 0.01}
+  direction:
+    - {sigma_theta: 0.01}
+  charged:
+    - {const: 0.01}

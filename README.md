@@ -57,6 +57,13 @@ Still to do:
 - Leptonic taus at reco level (only charged-pion seeds for now).
 - Validation of the outputs against the Python ntuples.
 
+**Polarisation analysis** (`PolSelection`, templates, fit, cut optimisation), validated against
+the original on its MDecs trees: phases F1–F7 and F2 (podio + Gaudi), see
+`docs/polarization_implementation_plan.md` and `validation/reports/`. Object-level systematics
+(`PFOVariation`: photon energy and direction, charged momentum) validated in SYS1. The chain
+on EDM4hep (`options/runPolFromReco.py`) needs the pair builder (pair selection + gen
+matching), specified in `docs/polarization_reco_contract.md` (F8).
+
 ## Building and running
 
 ```bash
